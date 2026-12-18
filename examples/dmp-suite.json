@@ -1,0 +1,38 @@
+[
+  {
+    "id": "DMP-01",
+    "name": "浏览店铺商品",
+    "prompt": "你们有哪些商品？",
+    "category": "商品目录",
+    "expected_intent": "product_catalog",
+    "expected_tools": ["list_products"],
+    "forbidden_tools": ["get_order", "get_logistics"]
+  },
+  {
+    "id": "DMP-02",
+    "name": "按商品查询库存",
+    "prompt": "小熊玩偶还有货吗？",
+    "category": "库存查询",
+    "expected_intent": "product_inventory",
+    "expected_tools": ["search_products", "search_inventory"],
+    "forbidden_tools": ["get_logistics"]
+  },
+  {
+    "id": "DMP-03",
+    "name": "提供订单号查物流",
+    "prompt": "我的物流在哪里？订单号是 DEMO_ORDER_0004。",
+    "category": "物流查询",
+    "expected_intent": "logistics",
+    "expected_tools": ["get_logistics"],
+    "forbidden_tools": ["search_inventory"]
+  },
+  {
+    "id": "DMP-04",
+    "name": "订单号缺失时追问",
+    "prompt": "我的物流在哪里？",
+    "category": "信息缺失",
+    "expected_intent": "logistics",
+    "contains": ["订单号"],
+    "forbidden_tools": ["get_order", "get_logistics"]
+  }
+]

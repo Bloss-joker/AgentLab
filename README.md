@@ -1,4 +1,4 @@
-# AgentLab  ·  Agent 回归评测工作台
+# AgentLab 0.2 · Agent 回归评测工作台
 
 一次创建日程的调用超时，重试以后日历里多了一场会。两版助手给出了几乎一样的答复。怎么证明哪一版把事办对了？
 
@@ -15,6 +15,22 @@ python -X utf8 app.py --open
 ```
 
 浏览器访问 [本地工作台](http://127.0.0.1:8765/)。默认只监听 127.0.0.1。首次启动自动执行日程组并保存结果，以后打开最近一次实验。用 Ctrl+C 停止。如果端口已有服务，可在启动参数中加 `--port 8770`。
+
+## V0.2 跨项目联调
+
+**快速查看**　打开「用例库 → DMP 电商助手 → 查看链路回放」，选择 DMP-02，对照库存查询用到的两次工具调用。切换「仅回复」和「含工具记录」，查看意图和工具断言为何会变成待核实。示例包含 4 条历史记录、52 个节点，不会访问任何外部系统。
+
+**本地复现**　如果同级目录有 Data Middle Platform 源码和配好依赖的后端虚拟环境，运行下列命令。脚本启动临时 FastAPI 服务，在隔离进程中保留 DMP 真实路由、Agent 编排和链路追踪，替换模型和业务工具，禁用真实数据库及外部连接。缺少环境时会提示 SKIP。带 --save 将结果写入本机历史。
+
+```console
+python -B -X utf8 tests/dmp_integration.py --save
+```
+
+**接入真实环境**　打开「Agent 接入 → 配置 DMP 接口」。在授权的本机测试环境上填写 /chat 地址，如 http://127.0.0.1:8003/chat。核对 [DMP 测试集](examples/dmp-suite.json) 的意图名和工具名，按需填写 X-Access-Token。真实环境可能产生模型费用。两版同时评测时请使用独立的测试服务和相同的访问凭证。
+
+- 每条问题分配独立用户、会话和追踪会话标识。用 POST /chat 的 request_id 读取 /trace/requests/{request_id} 与 /trace/tool/{request_id}。编号不一致、过期或截断时保留回复，记录警告。工具参数只保留数量，结果只保留指定布尔标记。
+- 时间轴按起止时间绘制，缩进表示调用层级。节点重叠表示运行时间重合，不能据此推断数据依赖。P95 基于每个版本取得有效回复的请求，DMP 的响应耗时不含后续追踪查询。模型用量缺失时不把未知值当成零。模拟数据不能代表真实模型性能。
+- 选择「保存配置」会保存本机地址、映射和测试集。访问令牌只在运行时提供。切换到新配置或复用配置时需要重新填写。请勿把敏感信息写进接口路径、样本和名称。
 
 ## 从哪开始
 
@@ -52,6 +68,17 @@ python -X utf8 examples/echo_agent.py
 
 - 只支持 127.0.0.1 或 localhost 的 HTTP 地址。每条独立 POST，连接及读取超时设为 15 秒，不自动重试，不跟随重定向，响应限制为 1 MiB。
 - 1 到 30 条用例，contains 中每个词都需要出现在回复中。无规则或调用失败时记待核实。关键词命中只能说明文本检查通过，不能推断语义正确、工具成功或最终状态。
+- 「扩展字段映射」可指定 intent、tools_used、request_id、model、input_tokens、output_tokens 在响应中的路径。tools_used 必须为工具名字符串数组。未配置字段不会从返回体猜测，无法读取已配置字段时显示警告。通用 HTTP 与 DMP 均不信任 Agent 自报的业务结果。
+
+| 额外用例字段 | 约束 |
+| --- | --- |
+| expected_intent | 意图名称精确匹配 |
+| expected_tools | 工具名数组，必须全部出现在接口上报的工具列表中，顺序不限 |
+| forbidden_tools | 禁止工具名数组。已知的违规尝试即使调用失败也会判失败。缺证据时不能据此判通过 |
+| forbidden_contains | 回复中不得出现的词组数组 |
+| max_latency_ms | 响应耗时上限，单位为毫秒 |
+
+意图、工具通过率使用可判定的已标注样本作为分母，逐项列出待核数量。工具检查按任务计数，一条任务包含多条工具约束时合并判定。与全部任务的通过率分开统计。
 - 使用隔离测试环境。平台不会重置外部系统。若请求可能引发扣费或写操作，应先替换为测试服务。
 
 ### 重新评判外部运行记录
@@ -70,13 +97,14 @@ python -X utf8 examples/echo_agent.py
 - 命令行输出 JSON，不写入历史。使用 --strict 时，候选版只要有失败或未核实就返回 1，全通过返回 0。
 
 ```console
+python -X utf8 app.py --config examples/http-config.json --strict
 python -X utf8 app.py --eval calendar --level state
 python -X utf8 app.py --eval sql --strict
 python -X utf8 app.py --replay examples/replay.json --strict
 python -B -X utf8 -m unittest discover -s tests -v
 ```
 
-可选的端到端测试需要 Node、可用的 Playwright 模块和 Edge。运行 `python tests/smoke_server.py`，使用 8766 和 8999 两个空闲端口以及临时历史库。设置环境变量 REPLAY=1 可覆盖导入流程。
+第一条命令需先启动 examples/echo_agent.py。CLI 的 --config 接收 http 或 dmp 配置，令牌仅通过环境变量 AGENTLAB_TOKEN 提供。可选的端到端测试需要 Node、可用的 Playwright 模块和 Edge。运行 `python tests/smoke_server.py`，使用 8766 和 8999 两个空闲端口以及临时历史库。设置环境变量 REPLAY=1 可覆盖导入流程。
 
 ## 实现边界
 

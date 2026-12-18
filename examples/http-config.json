@@ -1,0 +1,13 @@
+{
+  "name": "本机客服接口版本对比",
+  "suite": "http",
+  "v1": "http://127.0.0.1:8999/chat",
+  "v2": "http://127.0.0.1:8999/v2/chat",
+  "field": "message",
+  "path": "data.answer",
+  "cases": [
+    {"id": "FAQ-01", "name": "缺少订单号", "prompt": "帮我查一下快递。", "contains": ["订单号"]},
+    {"id": "FAQ-02", "name": "查询订单进度", "prompt": "订单 A17 的物流怎么样？", "contains": ["运输中","暂无预计送达时间"]},
+    {"id": "FAQ-03", "name": "联系人工", "prompt": "我想联系人工客服。", "contains": ["人工客服"]}
+  ]
+}

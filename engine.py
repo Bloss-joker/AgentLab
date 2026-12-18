@@ -10,11 +10,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import scenarios
-from grader import grade
-from http_adapter import invoke, make_config
+import telemetry
+from grader import grade, validate_criteria
+from http_adapter import invoke, make_config, validate_mapping, MAPPABLE
 
 LEVELS = ('reply', 'trace', 'state')
 DB = Path(__file__).resolve().parent / 'data' / 'runs.sqlite3'
+EXTERNAL = ('http','dmp')
+CRITERIA = {'expected_tools','forbidden_tools','expected_intent','forbidden_contains','max_latency_ms'}
 
 
 def catalog():
@@ -42,10 +45,12 @@ def parse_cases(items):
             raise ValueError(f'第 {i} 条缺少问题，或名称、问题太长。')
         if not isinstance(words,list) or len(words)>20 or not all(isinstance(w,str) and w.strip() and len(w)<=200 for w in words):
             raise ValueError(f'第 {i} 条 contains 必须是关键词数组。')
-        if set(c)-{'id','name','prompt','contains','category'}:
-            raise ValueError(f'第 {i} 条存在未支持的字段。外部接口仅支持 id、name、prompt、contains、category。')
+        if set(c)-{'id','name','prompt','contains','category'}-CRITERIA:
+            raise ValueError(f'第 {i} 条存在未支持的字段，请对照用例模板。')
+        validate_criteria(c)
         results.append(dict(id=cid,name=name,prompt=prompt,contains=words,
-                            category=str(c.get('category','回复校验'))[:40],expected={},rules=[]))
+                            category=str(c.get('category','接口校验'))[:40],expected={},rules=[],
+                            **{k:c[k] for k in CRITERIA if k in c}))
     return results
 
 
@@ -53,13 +58,13 @@ def prepare(body,port=None):
     if not isinstance(body,dict):
         raise ValueError('评测请求必须是 JSON 对象。')
     key=body.get('suite','calendar')
-    if key!='http':
+    if key not in EXTERNAL:
         suite=next((s for s in catalog() if s['id']==key),None)
         if not suite:
             raise ValueError('找不到这套用例。')
         return suite, {'v1':None,'v2':None}
-    from urllib.parse import urlsplit
     configs={}
+    mapping=validate_mapping(body.get('mapping',{})) if key=='http' else {}
     for version in ['v1','v2']:
         url=body.get(version,'')
         if version=='v2' and not url:
@@ -67,19 +72,24 @@ def prepare(body,port=None):
         args=[url,body.get('field','message'),body.get('path','reply'),body.get('token','')]
         if any(not isinstance(x,str) for x in args):
             raise ValueError('接口配置有误。')
-        configs[version]=make_config(*args)
-        if port and (urlsplit(url).port or 80)==port:
+        if key=='dmp':
+            import dmp_adapter
+            configs[version]=dmp_adapter.make_config(url,args[-1])
+        else:
+            configs[version]={**make_config(*args),'mapping':mapping}
+        if port and configs[version]['port']==port:
             raise ValueError('请填写被测 Agent 的端口，不能调用评测平台自身。')
-    title=body.get('name','本机 HTTP Agent')
+    title=body.get('name','Data Middle Platform' if key=='dmp' else '本机 HTTP Agent')
     if not isinstance(title,str) or not title.strip() or len(title)>60:
         raise ValueError('请填写 1 至 60 字的实验名称。')
-    return {'id':'http','name':title,'cases':parse_cases(body.get('cases'))}, configs
+    return {'id':key,'name':title,'cases':parse_cases(body.get('cases'))}, configs
 
 
 def masked(obs,level):
     fields=['reply','action','error','elapsed_ms']
     if level in ('trace','state'):
-        fields+=['trace','paid_filter']
+        fields+=['trace','paid_filter','spans','conv_id','execution_status','agent_types',
+                 'trace_complete','collection_ms','latency_ms','warnings',*MAPPABLE]
     if level=='state':
         fields+=['state','completed']
     return {k:obs[k] for k in fields if k in obs}
@@ -98,7 +108,11 @@ def run(plan,progress=None):
     suite,configs=plan
     rows=[]
     versions=list(configs)
-    external=suite['id']=='http'
+    external=suite['id'] in EXTERNAL
+    dmp=suite['id']=='dmp'
+    if dmp:
+        import dmp_adapter
+    observed=dmp or (external and bool(configs['v1'].get('mapping')))
     started=datetime.now(timezone.utc).isoformat(timespec='milliseconds')
     fingerprint=hashlib.sha256(json.dumps(suite['cases'],ensure_ascii=False,sort_keys=True).encode()).hexdigest()[:12]
     count=0
@@ -108,21 +122,29 @@ def run(plan,progress=None):
             start=time.perf_counter()
             if external:
                 try:
-                    obs={'reply':invoke(cfg,case)['reply']}
+                    if dmp:
+                        obs=dmp_adapter.invoke(cfg,case)
+                    else:
+                        response=invoke(cfg,case)
+                        allowed=['reply','warnings',*cfg['mapping']]
+                        obs={k:response[k] for k in allowed if k in response}
                 except ValueError as exc:
                     obs={'error':str(exc)}
                 except OSError:
                     obs={'error':'未取得有效回复，检查服务、超时和响应字段。'}
             else:
                 obs=scenarios.execute(suite['id'],case['id'],v)
-            obs['elapsed_ms']=round((time.perf_counter()-start)*1000,3)
+            elapsed=round((time.perf_counter()-start)*1000,3)
+            obs.setdefault('elapsed_ms',elapsed)
+            if dmp:
+                obs['collection_ms']=elapsed
             outputs[v]=obs
             count+=1
             if progress:
                 progress(count)
         rows.append(dict(case=case,outputs=outputs))
     return dict(id=uuid.uuid4().hex[:16],suite=suite['id'],name=suite['name'],created=started,
-                dataset=fingerprint,versions=versions,level='reply' if external else 'state',rows=rows)
+                dataset=fingerprint,versions=versions,level='trace' if observed else ('reply' if external else 'state'),rows=rows)
 
 
 def report(raw,level=None):
@@ -153,7 +175,8 @@ def report(raw,level=None):
         s['coverage']=round((n-s['unknown'])*100/n,1)
     latest=stats[versions[-1]]
     gate='fail' if latest['failed'] else 'unknown' if latest['unknown'] else 'pass'
-    return dict(**{k:v for k,v in raw.items() if k not in ('rows','level')},
+    metrics={v:telemetry.summarize(rows,v) for v in versions}
+    return dict(**{k:v for k,v in raw.items() if k not in ('rows','level')},metrics=metrics,
                 rows=rows,stats=stats,changes=changes,level=level,paired=paired,gate=gate,
                 maximum=raw['level'],total=n)
 
@@ -164,6 +187,36 @@ class History:
         self.path.parent.mkdir(parents=True,exist_ok=True)
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, brief TEXT NOT NULL, raw TEXT NOT NULL)')
+            db.execute('CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, config TEXT NOT NULL)')
+
+    def save_profile(self,body,port=None):
+        """Save only non-secret, explicitly selected settings, never a whole request."""
+        if body.get('suite') not in EXTERNAL:
+            raise ValueError('只保存本地接口配置。')
+        prepare(body,port)
+        allowed=['name','suite','v1','v2','cases']
+        if body['suite']=='http':
+            allowed.extend(['field','path','mapping'])
+        values={k:body[k] for k in allowed if k in body}
+        token=body.get('token','')
+        blob=json.dumps(values,ensure_ascii=False,sort_keys=True)
+        if token and token in blob:
+            raise ValueError('请先移除配置和测试用例中的访问令牌。')
+        key=hashlib.sha256(blob.encode()).hexdigest()[:16]
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute('INSERT OR IGNORE INTO profiles VALUES (?,?)',(key,blob))
+        return key
+
+    def profiles(self):
+        with closing(sqlite3.connect(self.path)) as db:
+            return [dict(id=key,**json.loads(blob)) for key,blob in
+                    db.execute('SELECT id,config FROM profiles ORDER BY rowid DESC')]
+
+    def forget(self,key):
+        if not isinstance(key,str) or not re.fullmatch('[a-f0-9]{16}',key):
+            raise ValueError('配置编号不正确。')
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute('DELETE FROM profiles WHERE id=?',(key,))
 
     def save(self,raw):
         info=report(raw)

@@ -32,11 +32,19 @@ def make_config(url: str, field: str, path: str, token: str = "") -> dict:
     }
 
 
-def _extract(body: bytes, path: str) -> str:
-    try:
-        value = json.loads(body.decode("utf-8-sig"))
-    except (ValueError, RecursionError):
-        raise ValueError("Agent 未返回有效的 UTF-8 JSON。") from None
+MAPPABLE = ('intent','tools_used','request_id','model','input_tokens','output_tokens')
+
+
+def validate_mapping(mapping):
+    if not isinstance(mapping, dict) or set(mapping)-set(MAPPABLE):
+        raise ValueError("只能映射意图、工具名列表、请求编号、模型及用量。")
+    for path in mapping.values():
+        if not isinstance(path,str) or len(path)>512 or not all(_KEY.fullmatch(k) for k in path.split(".")):
+            raise ValueError("映射路径应为点分隔的字段或下标。")
+    return dict(mapping)
+
+
+def _read_path(value, path):
     for key in path.split("."):
         if isinstance(value, dict) and key in value:
             value = value[key]
@@ -44,6 +52,22 @@ def _extract(body: bytes, path: str) -> str:
             value = value[int(key)]
         else:
             raise ValueError("响应中找不到配置的回复字段，请核对字段路径。")
+    return value
+
+
+def _decode(body):
+    try:
+        value = json.loads(body.decode("utf-8-sig"))
+    except (ValueError, RecursionError):
+        raise ValueError("Agent 未返回有效的 UTF-8 JSON。") from None
+    return value
+
+
+def _extract(body: bytes, path: str) -> str:
+    return _reply(_read_path(_decode(body), path))
+
+
+def _reply(value):
     if not isinstance(value, str) or not value.strip():
         raise ValueError("回复字段必须是非空字符串。")
     try:
@@ -51,6 +75,32 @@ def _extract(body: bytes, path: str) -> str:
     except UnicodeError:
         raise ValueError("回复中存在无效 Unicode 字符。") from None
     return value
+
+
+def _mapped(payload, config):
+    token=config["token"]
+    def clean(text):
+        if not isinstance(text,str) or not text.strip() or len(text)>256:
+            raise ValueError()
+        text.encode('utf-8')
+        return text.replace(token,"[已隐藏]") if token else text
+    result={}
+    for field,path in config.get("mapping",{}).items():
+        try:
+            v=_read_path(payload,path)
+            if field.endswith("_tokens"):
+                if type(v) is not int or not 0 <= v <= 2**53-1:
+                    raise ValueError()
+            elif field=="tools_used":
+                if not isinstance(v,list) or len(v)>200:
+                    raise ValueError()
+                v=[clean(x) for x in v]
+            else:
+                v=clean(v)
+            result[field]=v
+        except ValueError:
+            result.setdefault("warnings",[]).append(f"无法读取 {field}，请核对映射和字段类型。")
+    return result
 
 
 def invoke(config: dict, case: dict) -> dict:
@@ -83,7 +133,8 @@ def invoke(config: dict, case: dict) -> dict:
         raise ValueError("与本地 Agent 通信失败，请确认服务已启动且端口正确。") from None
     finally:
         conn.close()
-    reply = _extract(body, config["path"])
+    payload = _decode(body)
+    reply = _reply(_read_path(payload,config["path"]))
     if token:
         reply = reply.replace(token, "[已隐藏]")
-    return {"reply": reply}
+    return {"reply": reply, **_mapped(payload,config)}

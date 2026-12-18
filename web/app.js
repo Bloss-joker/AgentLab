@@ -22,6 +22,7 @@ function nav(p){
   page=p;
   document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===p));
   if(p==='report') render();
+  if(p==='agents')agentPage();
   if(p==='history') historyPage();
   if(p==='cases') casesPage();
 }
@@ -38,11 +39,11 @@ function meter(n,label,color){
 }
 function render(){
   if(!r)return;
-  const a=r.stats.v1,b=r.stats.v2||a,c=r.changes,external=r.suite==='http',replay=r.suite==='replay';
+  const a=r.stats.v1,b=r.stats.v2||a,c=r.changes,external=online(r.suite),replay=r.suite==='replay';
   const top=r.paired?'版本对比':'单版本评测';
   const gate=r.gate==='pass'?'全部通过':r.gate==='unknown'?'证据不足':'有失败项';
   main.innerHTML=`<div class="page-head"><div>
-    <div class="eyebrow">${external?'本地 HTTP · 关键词检查':replay?'导入记录 · 由提供方采集证据':'内置实验 · 离线规则模拟'}　 /　 ${dt(r.created)}</div>
+    <div class="eyebrow">${r.recording?'历史回放 · 本次未发起新请求':external?(r.suite==='dmp'?'DMP · 对话与链路':'本地 HTTP · 自定义映射'):replay?'导入记录 · 由提供方采集证据':'内置实验 · 离线规则模拟'}　 /　 ${dt(r.created)}</div>
     <h1>${html(r.name)} <span>·</span> ${top}</h1>
     </div><div class="actions"><button data-do="export">↓ 导出报告</button>
     <button data-do="rerun" class="soft">${external?'配置新一轮':replay?'导入新记录':'↻ 重新运行'}</button></div></div>
@@ -56,8 +57,9 @@ function render(){
       <em>${r.paired?'逐条比较同一用例':'未满足回复要求'}</em></div>
     <div><div class="label">${r.paired?'候选可判定率':'可判定率'}</div><div class="number">${pct(b.coverage)}</div><em>待核实 ${b.unknown} 条</em></div></div>
     <div class="switchrow"><div class="seg" aria-label="证据范围">
-      ${[['reply','仅回复'],['trace','含工具记录'],['state','含结果校验']].map(([key,label])=>`<button data-level="${key}" aria-pressed="${r.level===key}" ${external&&key!=='reply'?'disabled':''}>${label}</button>`).join('')}</div>
-    <span class="muted">${external?'只检查响应文本，无法核实外部操作。':replay?'使用导入者提供的核验状态，未连接业务系统复查。':r.level==='state'?'按独立业务状态验收，切换证据不会重跑。':'证据不足单列为待核实，不计作通过。'}</span></div>
+      ${[['reply','仅回复'],['trace','含工具记录'],['state','含结果校验']].map(([key,label])=>`<button data-level="${key}" aria-pressed="${r.level===key}" ${r.maximum==='reply'&&key!=='reply'||r.maximum==='trace'&&key==='state'?'disabled':''}>${label}</button>`).join('')}</div>
+    <span class="muted">${external?'外部接口提供执行证据，不代表业务操作已生效。':replay?'使用导入者提供的核验状态，未连接业务系统复查。':r.level==='state'?'按独立业务状态验收，切换证据不会重跑。':'证据不足单列为待核实，不计作通过。'}</span></div>
+    ${statsTable(r)}
     <div class="layout"><section class="panel list" id="list"></section>
     <section class="panel detail" id="detail"></section></div>
     <footer>数据集版本 ${r.dataset}　·　实验 ${r.id}　·　${external?'仅使用本机接口':replay?'按导入的两版证据判分':'每条用例独立初始化环境，每个版本运行一次'}</footer>`;
@@ -99,11 +101,12 @@ function detail(){
     <div class="inside"><div class="prompt"><span>用户</span><div>${html(row.case.prompt)}</div>
       <span>Agent</span><div>${html(o.error||o.reply||'空回复')}</div></div>
     ${diag}
+    ${evidence(o)}
     ${trace.length?`<h3>工具调用 <small>${trace.length} 步</small></h3><div class="trace">${trace.map((t,i)=>`<details><summary><i>${i+1}</i><code>${html(t.name)}</code>${t.write?'<em>写入</em>':''}${tag(t.status,titles[t.status]||t.status)}</summary><pre>${html(JSON.stringify({输入:t.input,输出:t.output},null,2))}</pre></details>`).join('')}</div>`:''}
     <h3>验收依据 <small>${item.checks.length} 项</small></h3>
     ${item.checks.map(c=>`<details class="check"><summary>${tag(c.verdict)}<span>${html(c.label)}</span></summary><div class="check-body">${html(c.reason)}<div>期望　${show(c.expected)}<br>实际　${show(c.actual)}</div></div></details>`).join('')||'<p class="muted">本次没有可用的验收记录。</p>'}
     ${o.state?`<details class="state"><summary>${r.suite==='replay'?'导入的业务状态':'独立读取的最终状态'}</summary><pre>${html(JSON.stringify(o.state,null,2))}</pre></details>`:''}
-    ${Number.isFinite(o.elapsed_ms)?`<div class="time">${r.suite==='http'?'请求耗时':r.suite==='replay'?'记录耗时':'模拟程序耗时'} ${o.elapsed_ms.toFixed(3)} ms</div>`:''}</div>`;
+    ${Number.isFinite(o.elapsed_ms)?`<div class="time">${online(r.suite)?'请求耗时':r.suite==='replay'?'记录耗时':'模拟程序耗时'} ${o.elapsed_ms.toFixed(3)} ms</div>`:''}</div>`;
 }
 function historyPage(){
   main.innerHTML=`<div class="page-head"><div><div class="eyebrow">本地 SQLite · 最近 100 次实验</div><h1>历史记录</h1></div></div>
@@ -115,18 +118,22 @@ function historyPage(){
 }
 function casesPage(){
   main.innerHTML=`<div class="page-head"><div><div class="eyebrow">离线规则模拟 · 可重复执行</div><h1>用例库</h1></div><button data-do="connect">接入本机 HTTP</button></div>
+    <section class="panel suite"><div class="section-head"><h2>DMP 电商助手 <small>4 条 · 历史记录</small></h2>
+    <button data-run="dmp-sample" class="soft">查看链路回放</button></div>
+    <div class="inside">真实 DMP 编排与追踪，模型和电商工具采用本地替身。回放仅对已有记录重新判分，不调用模型。</div></section>
     ${suites.map(s=>`<section class="panel suite"><div class="section-head"><h2>${html(s.name)} <small>${s.cases.length} 条</small></h2><button class="soft" data-suite="${s.id}">运行对比</button></div>
       <div class="inside"><p class="muted">${html(s.description)}</p>
       ${s.cases.map(c=>`<details class="library"><summary><code>${html(c.id)}</code><strong>${html(c.name)}</strong></summary>
         <p>${html(c.prompt)}</p><pre>${html(JSON.stringify({预期状态:c.expected,附加规则:c.rules},null,2))}</pre></details>`).join('')}</div></section>`).join('')}`;
 }
 let example;
-async function startDialog(target){
+async function startDialog(target,profile=null){
+  const dmpCases=await api('/dmp.json');
   if(busy)return;
   if(!example)example=await api('/example.json');
   modal.innerHTML=`<div class="section-head"><h2>新建评测</h2><button class="close" data-do="close" aria-label="关闭">×</button></div>
     <form id="setup" autocomplete="off">
-      <label>评测对象<select name="suite" id="which">${suites.map(s=>`<option value="${s.id}">${html(s.name)} · ${s.cases.length} 条内置用例</option>`).join('')}<option value="http">本机 HTTP Agent</option><option value="replay">导入运行记录 · JSON</option></select></label>
+      <label>评测对象<select name="suite" id="which">${suites.map(s=>`<option value="${s.id}">${html(s.name)} · ${s.cases.length} 条内置用例</option>`).join('')}<option value="http">本机 HTTP Agent</option><option value="dmp">Data Middle Platform · 链路采集</option><option value="replay">导入运行记录 · JSON</option></select></label>
       <p class="muted" id="intro"></p>
       <div id="replay-box" hidden>
         <div class="hint">仅导入已脱敏的双版本记录。请从独立业务环境采集最终状态，平台不验证数据来源。空缺的证据标记为待核实。导入后会保存在本机。</div>
@@ -135,14 +142,18 @@ async function startDialog(target){
         <label>双版本运行记录<textarea id="replay-text" rows="10" spellcheck="false"></textarea></label>
       </div>
       <div id="custom" hidden>
-        <div class="hint">仅限本机测试接口。示例需先运行 <code>python examples/echo_agent.py</code>。请勿连接会触发真实操作的服务。</div>
+        <div class="hint" id="connection-intro"></div>
         <label>实验名称<input name="name" value="客服接口回归测试" maxlength="60"></label>
         <label>V1 地址<input name="v1" value="http://127.0.0.1:8999/chat"></label>
         <label>V2 地址（可留空）<input name="v2" value="http://127.0.0.1:8999/v2/chat"></label>
-        <div class="fields"><label>请求键<input name="field" value="message"></label><label>回复字段路径<input name="path" value="data.answer"></label></div>
-        <label>Bearer Token（可选，不保存）<input type="password" name="token" autocomplete="new-password"></label>
+        <div id="field-setup"><div class="fields"><label>请求键<input name="field" value="message"></label><label>回复字段路径<input name="path" value="data.answer"></label></div>
+        ${setupMapping()}</div>
+        <label><span id="credential-label">访问令牌</span><input type="password" name="token" autocomplete="new-password"></label>
         <label>测试用例 · JSON 数组<textarea rows="7" name="cases" spellcheck="false">${html(JSON.stringify(example,null,2))}</textarea></label>
-        <div class="hint">所有关键词均须出现在回复中，缺少关键词规则时标记待核实。问题与回复将保存到本机，请使用脱敏测试数据。两版本地址应指向隔离的测试环境。</div>
+        <details class="mapping"><summary>验收字段说明</summary>
+          <p>contains / forbidden_contains 为必含词 / 禁词数组。expected_intent 是意图名，expected_tools / forbidden_tools 为必用 / 禁用工具数组，max_latency_ms 是响应时间上限。可按需组合。</p></details>
+        <div class="hint">使用隔离接口和脱敏数据。问题、回复和筛选后的链路证据会保存在本机。保存配置时不保存访问令牌。</div>
+        <button type="button" id="save-profile">保存配置</button><span id="saved" class="good" role="status"></span>
       </div>
       <div class="bad" id="form-error" role="alert"></div>
       <div class="actions"><button type="button" data-do="close">取消</button><button type="submit" class="primary">开始评测</button></div>
@@ -160,13 +171,24 @@ async function startDialog(target){
     $('#form-error').textContent='';
     $('#replay-box').hidden=select.value!=='replay';
     $('#intro').hidden=select.value==='replay';
-    $('#custom').hidden=select.value!=='http';
-    $('#intro').textContent=suites.find(s=>s.id===select.value)?.description||'向指定接口逐条发送 POST 请求，只对回复文本进行关键词检查。';
+    $('#saved').textContent='';
+    $('#intro').textContent=suites.find(s=>s.id===select.value)?.description||'';
+    configure($('#setup'),select.value,select.value==='dmp'?dmpCases:example,profile);
+    profile=null;
   };
   select.onchange();
+  $('#save-profile').onclick=async()=>{
+    try{
+      const p=payload($('#setup'));
+      await api('/api/profiles',p);
+      $('#form-error').textContent='';$('#saved').textContent=' 已保存至 Agent 接入';
+      if(page==='agents')agentPage();
+    }catch(err){$('#form-error').textContent=err.message;}
+  };
   $('#setup').onsubmit=async ev=>{
     ev.preventDefault();
-    const data=Object.fromEntries(new FormData(ev.currentTarget));
+    let data;
+    try{data=payload(ev.currentTarget);}catch(err){$('#form-error').textContent=err.message;return;}
     if(data.suite==='replay'){
       const submit=$('#setup .primary');submit.disabled=true;
       try{
@@ -177,10 +199,10 @@ async function startDialog(target){
       finally{submit.disabled=false;}
       return;
     }
-    if(data.suite==='http'){
-      try{data.cases=JSON.parse(data.cases);}catch{ $('#form-error').textContent='测试用例不是有效的 JSON。';return; }
+    if(online(data.suite)){
+      return await start(data);
     }
-    await start(data.suite==='http'?data:{suite:data.suite});
+    await start({suite:data.suite});
   };
   modal.showModal();
 }
@@ -225,14 +247,22 @@ document.addEventListener('click',async ev=>{
   const d=b.dataset;
   try{
     if(d.page){ if(d.page==='history')runs=await api('/api/runs');nav(d.page); }
+    if(d.connect)await startDialog(d.connect);
+    if(d.profile!=null){const p=profiles[+d.profile];await startDialog(p.suite,p);}
+    if(d.forget!=null){
+      const p=profiles[+d.forget];
+      if(confirm('移除本机配置「'+p.name+'」？历史记录会保留。')){
+        await api('/api/profiles/forget',{id:p.id});await agentPage();
+      }
+    }
     if(d.do==='new')await startDialog();
     if(d.do==='close')modal.close();
     if(d.do==='connect')await startDialog('http');
     if(d.do==='export')download();
-    if(d.do==='rerun')['http','replay'].includes(r.suite)?await startDialog(r.suite):await start({suite:r.suite});
+    if(d.do==='rerun')['http','dmp','replay'].includes(r.suite)?await startDialog(r.suite):await start({suite:r.suite});
     if(d.run)await load(d.run);
     if(d.suite)await start({suite:d.suite});
-    if(d.level)await load(r.id,d.level,true);
+    if(d.level)await load(r.recording?'dmp-sample':r.id,d.level,true);
     if(d.index!=null){
       selected=Number(d.index);version=r.rows[selected].change==='regressed'||filter==='failed'&&r.paired?'v2':'v1';
       renderRows();detail();

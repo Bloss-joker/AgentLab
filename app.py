@@ -1,6 +1,7 @@
 """Local-only evaluation workbench and CLI. Python 3.10+, no dependencies."""
 import argparse
 import json
+import os
 import re
 import threading
 import uuid
@@ -14,7 +15,9 @@ import engine
 HERE=Path(__file__).resolve().parent
 STATIC={'/':('index.html','text/html'),'/app.js':('app.js','text/javascript'),
         '/style.css':('style.css','text/css'),'/example.json':('../examples/http-suite.json','application/json'),
-        '/replay.json':('../examples/replay.json','application/json')}
+        '/replay.json':('../examples/replay.json','application/json'),
+        '/dmp.json':('../examples/dmp-suite.json','application/json'),
+        '/evidence.css':('evidence.css','text/css'),'/evidence.js':('evidence.js','text/javascript')}
 
 
 class Workbench:
@@ -76,8 +79,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_data(200,(HERE/'web'/file).read_bytes(),mime)
             if path=='/api/suites':
                 return self.send_data(200,engine.catalog())
+            if path=='/api/profiles':
+                return self.send_data(200,w.history.profiles())
             if path=='/api/runs':
                 return self.send_data(200,w.history.recent())
+            if path=='/api/runs/dmp-sample':
+                raw=json.loads((HERE/'examples'/'dmp-recording.json').read_text(encoding='utf-8'))
+                level=parse_qs(parts.query).get('level',[None])[0]
+                return self.send_data(200,engine.report(raw,level))
             if re.fullmatch(r'/api/runs/[a-f0-9]{16}',path):
                 raw=w.history.load(path.split('/')[-1])
                 return self.send_data(200,engine.report(raw,parse_qs(parts.query).get('level',[None])[0]))
@@ -92,7 +101,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed() or self.headers.get_content_type()!='application/json':
             return self.send_data(403,{'error':'请在本机工作台提交 JSON 请求。'})
-        if self.path not in ('/api/runs','/api/replay'):
+        if self.path not in ('/api/runs','/api/replay','/api/profiles','/api/profiles/forget'):
             return self.send_data(404,{'error':'没有找到该接口。'})
         try:
             size=int(self.headers.get('Content-Length','0'))
@@ -100,6 +109,14 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError('请求大小应介于 1 字节和 160 KB 之间。')
             data=json.loads(self.rfile.read(size).decode('utf-8-sig'))
             json.dumps(data,ensure_ascii=False,allow_nan=False).encode('utf-8')
+            if not isinstance(data,dict):
+                raise ValueError('请提交 JSON 对象。')
+            if self.path=='/api/profiles':
+                key=self.server.workbench.history.save_profile(data,self.server.server_port)
+                return self.send_data(201,{'id':key})
+            if self.path=='/api/profiles/forget':
+                self.server.workbench.history.forget(data.get('id'))
+                return self.send_data(200,{'ok':True})
             if self.path=='/api/replay':
                 from replay import parse_replay
                 raw=parse_replay(data)
@@ -142,11 +159,24 @@ def main():
     sources=parser.add_mutually_exclusive_group()
     sources.add_argument('--eval',choices=['calendar','support','sql'],help='离线运行评测并输出 JSON')
     sources.add_argument('--replay',type=Path,help='对双版本 JSON 记录重新判分')
-    parser.add_argument('--level',choices=engine.LEVELS,default='state')
+    sources.add_argument('--config',type=Path,help='从本地 JSON 接口配置执行，访问令牌通过 AGENTLAB_TOKEN 注入')
+    parser.add_argument('--level',choices=engine.LEVELS)
     parser.add_argument('--strict',action='store_true',help='候选未全通过时返回非零退出码')
     args=parser.parse_args()
-    if args.eval or args.replay:
-        if args.replay:
+    if args.eval or args.replay or args.config:
+        if args.config:
+            try:
+                body=json.loads(args.config.read_text(encoding='utf-8-sig'))
+                if not isinstance(body,dict) or body.get('suite') not in engine.EXTERNAL or 'token' in body:
+                    raise ValueError('请使用 http 或 dmp 配置，令牌仅通过环境变量传入。')
+                body['token']=os.getenv('AGENTLAB_TOKEN','')
+                plan=engine.prepare(body)
+                if args.level=='state' or (args.level=='trace' and body['suite']=='http' and not body.get('mapping')):
+                    raise ValueError('此配置不支持指定的证据等级。')
+                raw=engine.run(plan)
+            except (ValueError,OSError) as exc:
+                parser.error(str(exc))
+        elif args.replay:
             from replay import parse_replay
             try:
                 raw=parse_replay(json.loads(args.replay.read_text(encoding='utf-8-sig')))

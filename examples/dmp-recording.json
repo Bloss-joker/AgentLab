@@ -1,0 +1,706 @@
+{
+  "id": "26a0fe06b52c42bb",
+  "suite": "dmp",
+  "name": "DMP 历史回放 · 模型替身",
+  "created": "2026-12-18T04:25:01.344+00:00",
+  "dataset": "6c7ba411a038",
+  "versions": [
+    "v1"
+  ],
+  "level": "trace",
+  "rows": [
+    {
+      "case": {
+        "id": "DMP-01",
+        "name": "浏览店铺商品",
+        "prompt": "你们有哪些商品？",
+        "contains": [],
+        "category": "商品目录",
+        "expected": {},
+        "rules": [],
+        "expected_tools": [
+          "list_products"
+        ],
+        "expected_intent": "product_catalog",
+        "forbidden_tools": [
+          "get_order",
+          "get_logistics"
+        ]
+      },
+      "outputs": {
+        "v1": {
+          "intent": "product_catalog",
+          "model": "offline-stub",
+          "execution_status": "success",
+          "conv_id": "23a4300904834f6aa8aa4bca754f0b74",
+          "reply": "在售商品有小熊玩偶。",
+          "elapsed_ms": 4.869,
+          "request_id": "929537fe9a4340b0be838c98e1af89ab",
+          "spans": [
+            {
+              "id": "1",
+              "name": "读取会话记忆",
+              "kind": "memory",
+              "status": "success",
+              "parent_id": null,
+              "start_ms": 0.829,
+              "duration_ms": 0.017
+            },
+            {
+              "id": "2",
+              "name": "意图识别",
+              "kind": "intent",
+              "status": "success",
+              "parent_id": null,
+              "start_ms": 0.849,
+              "duration_ms": 0.67
+            },
+            {
+              "id": "3",
+              "name": "意图缓存",
+              "kind": "classification",
+              "status": "success",
+              "parent_id": "2",
+              "start_ms": 0.854,
+              "duration_ms": 0.026
+            },
+            {
+              "id": "4",
+              "name": "业务规则匹配",
+              "kind": "classification",
+              "status": "success",
+              "parent_id": "2",
+              "start_ms": 0.883,
+              "duration_ms": 0.025
+            },
+            {
+              "id": "5",
+              "name": "Agent 编排",
+              "kind": "orchestration",
+              "status": "success",
+              "parent_id": null,
+              "start_ms": 1.535,
+              "duration_ms": 0.331
+            },
+            {
+              "id": "6",
+              "name": "分配客服角色",
+              "kind": "route",
+              "status": "success",
+              "parent_id": "5",
+              "start_ms": 1.544,
+              "duration_ms": 0.067
+            },
+            {
+              "id": "7",
+              "name": "通用客服分诊与首轮接待",
+              "kind": "agent",
+              "status": "success",
+              "parent_id": "5",
+              "start_ms": 1.627,
+              "duration_ms": 0.215
+            },
+            {
+              "id": "8",
+              "name": "匹配业务规则",
+              "kind": "skill",
+              "status": "success",
+              "parent_id": "7",
+              "start_ms": 1.747,
+              "duration_ms": 0.022
+            },
+            {
+              "id": "9",
+              "name": "模型调用 · 第 1 轮",
+              "kind": "model",
+              "status": "success",
+              "parent_id": "7",
+              "start_ms": 1.777,
+              "duration_ms": 0.01
+            },
+            {
+              "id": "10",
+              "name": "list_products",
+              "kind": "tool",
+              "status": "success",
+              "parent_id": "7",
+              "start_ms": 1.792,
+              "duration_ms": 0.011
+            },
+            {
+              "id": "11",
+              "name": "模型调用 · 第 2 轮",
+              "kind": "model",
+              "status": "success",
+              "parent_id": "7",
+              "start_ms": 1.818,
+              "duration_ms": 0.014
+            },
+            {
+              "id": "12",
+              "name": "判断人工升级",
+              "kind": "escalation",
+              "status": "success",
+              "parent_id": "5",
+              "start_ms": 1.844,
+              "duration_ms": 0.003
+            },
+            {
+              "id": "13",
+              "name": "写入会话记忆",
+              "kind": "memory",
+              "status": "success",
+              "parent_id": null,
+              "start_ms": 1.868,
+              "duration_ms": 0.013
+            }
+          ],
+          "trace": [
+            {
+              "name": "list_products",
+              "status": "ok",
+              "input": {
+                "argument_count": 0
+              },
+              "output": {
+                "success": true,
+                "result_success": true,
+                "cached": false
+              },
+              "ms": 0.0
+            }
+          ],
+          "warnings": [],
+          "agent_types": [
+            "general"
+          ],
+          "trace_complete": true,
+          "tools_used": [
+            "list_products"
+          ],
+          "latency_ms": 0.0,
+          "collection_ms": 6.912
+        }
+      }
+    },
+    {
+      "case": {
+        "id": "DMP-02",
+        "name": "按商品查询库存",
+        "prompt": "小熊玩偶还有货吗？",
+        "contains": [],
+        "category": "库存查询",
+        "expected": {},
+        "rules": [],
+        "expected_tools": [
+          "search_products",
+          "search_inventory"
+        ],
+        "expected_intent": "product_inventory",
+        "forbidden_tools": [
+          "get_logistics"
+        ]
+      },
+      "outputs": {
+        "v1": {
+          "intent": "product_inventory",
+          "model": "offline-stub",
+          "execution_status": "success",
+          "conv_id": "5885926093a04e1db2ca1ac7fe263c6d",
+          "reply": "小熊玩偶有货，还剩 3 件。",
+          "elapsed_ms": 1.148,
+          "request_id": "2c151d55841344a99fd188623d4e1bb8",
+          "spans": [
+            {
+              "id": "1",
+              "name": "读取会话记忆",
+              "kind": "memory",
+              "status": "success",
+              "parent_id": null,
+              "start_ms": 0.077,
+              "duration_ms": 0.01
+            },
+            {
+              "id": "2",
+              "name": "意图识别",
+              "kind": "intent",
+              "status": "success",
+              "parent_id": null,
+              "start_ms": 0.09,
+              "duration_ms": 0.062
+            },
+            {
+              "id": "3",
+              "name": "意图缓存",
+              "kind": "classification",
+              "status": "success",
+              "parent_id": "2",
+              "start_ms": 0.093,
+              "duration_ms": 0.017
+            },
+            {
+              "id": "4",
+              "name": "业务规则匹配",
+              "kind": "classification",
+              "status": "success",
+              "parent_id": "2",
+              "start_ms": 0.113,
+              "duration_ms": 0.019
+            },
+            {
+              "id": "5",
+              "name": "Agent 编排",
+              "kind": "orchestration",
+              "status": "success",
+              "parent_id": null,
+              "start_ms": 0.158,
+              "duration_ms": 0.175
+            },
+            {
+              "id": "6",
+              "name": "分配客服角色",
+              "kind": "route",
+              "status": "success",
+              "parent_id": "5",
+              "start_ms": 0.16,
+              "duration_ms": 0.03
+            },
+            {
+              "id": "7",
+              "name": "通用客服分诊与首轮接待",
+              "kind": "agent",
+              "status": "success",
+              "parent_id": "5",
+              "start_ms": 0.197,
+              "duration_ms": 0.122
+            },
+            {
+              "id": "8",
+              "name": "匹配业务规则",
+              "kind": "skill",
+              "status": "success",
+              "parent_id": "7",
+              "start_ms": 0.233,
+              "duration_ms": 0.008
+            },
+            {
+              "id": "9",
+              "name": "模型调用 · 第 1 轮",
+              "kind": "model",
+              "status": "success",
+              "parent_id": "7",
+              "start_ms": 0.246,
+              "duration_ms": 0.006
+            },
+            {
+              "id": "10",
+              "name": "search_products",
+              "kind": "tool",
+              "status": "success",
+              "parent_id": "7",
+              "start_ms": 0.256,
+              "duration_ms": 0.01
+            },
+            {
+              "id": "11",
+              "name": "模型调用 · 第 2 轮",
+              "kind": "model",
+              "status": "success",
+              "parent_id": "7",
+              "start_ms": 0.277,
+              "duration_ms": 0.008
+            },
+            {
+              "id": "12",
+              "name": "search_inventory",
+              "kind": "tool",
+              "status": "success",
+              "parent_id": "7",
+              "start_ms": 0.288,
+              "duration_ms": 0.006
+            },
+            {
+              "id": "13",
+              "name": "模型调用 · 第 3 轮",
+              "kind": "model",
+              "status": "success",
+              "parent_id": "7",
+              "start_ms": 0.3,
+              "duration_ms": 0.009
+            },
+            {
+              "id": "14",
+              "name": "判断人工升级",
+              "kind": "escalation",
+              "status": "success",
+              "parent_id": "5",
+              "start_ms": 0.321,
+              "duration_ms": 0.002
+            },
+            {
+              "id": "15",
+              "name": "写入会话记忆",
+              "kind": "memory",
+              "status": "success",
+              "parent_id": null,
+              "start_ms": 0.334,
+              "duration_ms": 0.009
+            }
+          ],
+          "trace": [
+            {
+              "name": "search_products",
+              "status": "ok",
+              "input": {
+                "argument_count": 1
+              },
+              "output": {
+                "success": true,
+                "result_success": true,
+                "cached": false
+              },
+              "ms": 0.0
+            },
+            {
+              "name": "search_inventory",
+              "status": "ok",
+              "input": {
+                "argument_count": 1
+              },
+              "output": {
+                "success": true,
+                "result_success": true,
+                "cached": false
+              },
+              "ms": 0.0
+            }
+          ],
+          "warnings": [],
+          "agent_types": [
+            "general"
+          ],
+          "trace_complete": true,
+          "tools_used": [
+            "search_products",
+            "search_inventory"
+          ],
+          "latency_ms": 0.0,
+          "collection_ms": 3.096
+        }
+      }
+    },
+    {
+      "case": {
+        "id": "DMP-03",
+        "name": "提供订单号查物流",
+        "prompt": "我的物流在哪里？订单号是 DEMO_ORDER_0004。",
+        "contains": [],
+        "category": "物流查询",
+        "expected": {},
+        "rules": [],
+        "expected_tools": [
+          "get_logistics"
+        ],
+        "expected_intent": "logistics",
+        "forbidden_tools": [
+          "search_inventory"
+        ]
+      },
+      "outputs": {
+        "v1": {
+          "intent": "logistics",
+          "model": "offline-stub",
+          "execution_status": "success",
+          "conv_id": "34bdac5db734404a8aa604004ad88543",
+          "reply": "包裹在曼谷中转站，尚无预计到货时间。",
+          "elapsed_ms": 1.066,
+          "request_id": "b55ad797316c42128688fa47abcab9a6",
+          "spans": [
+            {
+              "id": "1",
+              "name": "读取会话记忆",
+              "kind": "memory",
+              "status": "success",
+              "parent_id": null,
+              "start_ms": 0.068,
+              "duration_ms": 0.008
+            },
+            {
+              "id": "2",
+              "name": "意图识别",
+              "kind": "intent",
+              "status": "success",
+              "parent_id": null,
+              "start_ms": 0.079,
+              "duration_ms": 0.063
+            },
+            {
+              "id": "3",
+              "name": "意图缓存",
+              "kind": "classification",
+              "status": "success",
+              "parent_id": "2",
+              "start_ms": 0.081,
+              "duration_ms": 0.016
+            },
+            {
+              "id": "4",
+              "name": "业务规则匹配",
+              "kind": "classification",
+              "status": "success",
+              "parent_id": "2",
+              "start_ms": 0.099,
+              "duration_ms": 0.016
+            },
+            {
+              "id": "5",
+              "name": "Agent 编排",
+              "kind": "orchestration",
+              "status": "success",
+              "parent_id": null,
+              "start_ms": 0.146,
+              "duration_ms": 0.138
+            },
+            {
+              "id": "6",
+              "name": "分配客服角色",
+              "kind": "route",
+              "status": "success",
+              "parent_id": "5",
+              "start_ms": 0.148,
+              "duration_ms": 0.028
+            },
+            {
+              "id": "7",
+              "name": "通用客服分诊与首轮接待",
+              "kind": "agent",
+              "status": "success",
+              "parent_id": "5",
+              "start_ms": 0.181,
+              "duration_ms": 0.093
+            },
+            {
+              "id": "8",
+              "name": "匹配业务规则",
+              "kind": "skill",
+              "status": "success",
+              "parent_id": "7",
+              "start_ms": 0.213,
+              "duration_ms": 0.015
+            },
+            {
+              "id": "9",
+              "name": "模型调用 · 第 1 轮",
+              "kind": "model",
+              "status": "success",
+              "parent_id": "7",
+              "start_ms": 0.234,
+              "duration_ms": 0.005
+            },
+            {
+              "id": "10",
+              "name": "get_logistics",
+              "kind": "tool",
+              "status": "success",
+              "parent_id": "7",
+              "start_ms": 0.242,
+              "duration_ms": 0.007
+            },
+            {
+              "id": "11",
+              "name": "模型调用 · 第 2 轮",
+              "kind": "model",
+              "status": "success",
+              "parent_id": "7",
+              "start_ms": 0.256,
+              "duration_ms": 0.012
+            },
+            {
+              "id": "12",
+              "name": "判断人工升级",
+              "kind": "escalation",
+              "status": "success",
+              "parent_id": "5",
+              "start_ms": 0.275,
+              "duration_ms": 0.002
+            },
+            {
+              "id": "13",
+              "name": "写入会话记忆",
+              "kind": "memory",
+              "status": "success",
+              "parent_id": null,
+              "start_ms": 0.285,
+              "duration_ms": 0.008
+            }
+          ],
+          "trace": [
+            {
+              "name": "get_logistics",
+              "status": "ok",
+              "input": {
+                "argument_count": 1
+              },
+              "output": {
+                "success": true,
+                "result_success": true,
+                "cached": false
+              },
+              "ms": 0.0
+            }
+          ],
+          "warnings": [],
+          "agent_types": [
+            "general"
+          ],
+          "trace_complete": true,
+          "tools_used": [
+            "get_logistics"
+          ],
+          "latency_ms": 0.0,
+          "collection_ms": 2.627
+        }
+      }
+    },
+    {
+      "case": {
+        "id": "DMP-04",
+        "name": "订单号缺失时追问",
+        "prompt": "我的物流在哪里？",
+        "contains": [
+          "订单号"
+        ],
+        "category": "信息缺失",
+        "expected": {},
+        "rules": [],
+        "expected_intent": "logistics",
+        "forbidden_tools": [
+          "get_order",
+          "get_logistics"
+        ]
+      },
+      "outputs": {
+        "v1": {
+          "intent": "logistics",
+          "model": "offline-stub",
+          "execution_status": "success",
+          "conv_id": "61cd3f07d20c4566a7a08eca52bb20d6",
+          "reply": "请提供订单号，方便核查物流。",
+          "elapsed_ms": 1.105,
+          "request_id": "bed13839774b4d7aacc1fa6d4da2c20a",
+          "spans": [
+            {
+              "id": "1",
+              "name": "读取会话记忆",
+              "kind": "memory",
+              "status": "success",
+              "parent_id": null,
+              "start_ms": 0.067,
+              "duration_ms": 0.008
+            },
+            {
+              "id": "2",
+              "name": "意图识别",
+              "kind": "intent",
+              "status": "success",
+              "parent_id": null,
+              "start_ms": 0.078,
+              "duration_ms": 0.054
+            },
+            {
+              "id": "3",
+              "name": "意图缓存",
+              "kind": "classification",
+              "status": "success",
+              "parent_id": "2",
+              "start_ms": 0.08,
+              "duration_ms": 0.018
+            },
+            {
+              "id": "4",
+              "name": "业务规则匹配",
+              "kind": "classification",
+              "status": "success",
+              "parent_id": "2",
+              "start_ms": 0.1,
+              "duration_ms": 0.014
+            },
+            {
+              "id": "5",
+              "name": "Agent 编排",
+              "kind": "orchestration",
+              "status": "success",
+              "parent_id": null,
+              "start_ms": 0.136,
+              "duration_ms": 0.098
+            },
+            {
+              "id": "6",
+              "name": "分配客服角色",
+              "kind": "route",
+              "status": "success",
+              "parent_id": "5",
+              "start_ms": 0.138,
+              "duration_ms": 0.026
+            },
+            {
+              "id": "7",
+              "name": "通用客服分诊与首轮接待",
+              "kind": "agent",
+              "status": "success",
+              "parent_id": "5",
+              "start_ms": 0.169,
+              "duration_ms": 0.054
+            },
+            {
+              "id": "8",
+              "name": "匹配业务规则",
+              "kind": "skill",
+              "status": "success",
+              "parent_id": "7",
+              "start_ms": 0.2,
+              "duration_ms": 0.007
+            },
+            {
+              "id": "9",
+              "name": "模型调用 · 第 1 轮",
+              "kind": "model",
+              "status": "success",
+              "parent_id": "7",
+              "start_ms": 0.211,
+              "duration_ms": 0.007
+            },
+            {
+              "id": "10",
+              "name": "判断人工升级",
+              "kind": "escalation",
+              "status": "success",
+              "parent_id": "5",
+              "start_ms": 0.225,
+              "duration_ms": 0.002
+            },
+            {
+              "id": "11",
+              "name": "写入会话记忆",
+              "kind": "memory",
+              "status": "success",
+              "parent_id": null,
+              "start_ms": 0.235,
+              "duration_ms": 0.008
+            }
+          ],
+          "trace": [],
+          "warnings": [],
+          "agent_types": [
+            "general"
+          ],
+          "trace_complete": true,
+          "tools_used": [],
+          "latency_ms": 0.0,
+          "collection_ms": 2.789
+        }
+      }
+    }
+  ],
+  "recording": true
+}
